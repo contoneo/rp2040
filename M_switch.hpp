@@ -1,9 +1,9 @@
-#ifndef MBUTTON_HPP
-#define MBUTTON_HPP
+#ifndef M_switch_HPP
+#define M_switch_HPP
 
-class MButton {
+class M_switch {
 public:
-    MButton(int pin_number);
+    M_switch(int pin_number);
     void check();
     bool on;
 
