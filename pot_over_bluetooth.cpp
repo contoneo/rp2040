@@ -13,8 +13,8 @@ void read_queue_from_uart(char* buffer){
 *** PANIC ***
 Attempted to sleep inside of an exception handler; use busy_wait if you must
 */
-void button_pressed(M_uart* uart_inst){
-  uart_inst->write("AT+RST");
+void button_pressed(M_bl* bl_jdy_08){
+  bl_jdy_08->uart_instance->write("AT+RST");
 }
 
 int main()

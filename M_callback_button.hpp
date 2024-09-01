@@ -6,7 +6,7 @@
 
 class M_callback_button {
 public:
-  M_callback_button(uint, M_bl*, void (*cb)(M_uart*));
+  M_callback_button(uint, M_bl*, void (*cb)(M_bl*));
 
 private:
   const uint pin;
@@ -14,7 +14,7 @@ private:
   static M_callback_button* instance;
   static void trampoline_callback(uint gpio, uint32_t events);
   void gpio_callback(uint gpio, uint32_t events);
-  void (*button_cb_fn)(M_uart*);
+  void (*button_cb_fn)(M_bl*);
 };
 
 #endif
