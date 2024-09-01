@@ -36,7 +36,7 @@ pico_sdk_init()
 
 # Add executable. Default name is the project name, version 0.1
 
-add_executable(pot_over_bluetooth pot_over_bluetooth.cpp M_callback_button.cpp M_uart.cpp)
+add_executable(pot_over_bluetooth pot_over_bluetooth.cpp M_callback_button.cpp M_uart.cpp M_bl.cpp)
 
 pico_set_program_name(pot_over_bluetooth "pot_over_bluetooth")
 pico_set_program_version(pot_over_bluetooth "0.1")

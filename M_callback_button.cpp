@@ -1,10 +1,10 @@
 #include "M_callback_button.hpp"
 #include "hardware/gpio.h"
 #include "M_uart.hpp"
-#include "pico/stdlib.h"
+#include "M_bl.hpp"
 
-M_callback_button::M_callback_button(uint pin_number, M_uart* uart_inst, void (*cb_fn)(M_uart*)) : 
-    pin(pin_number), uart_instance(uart_inst), button_cb_fn(cb_fn) {
+M_callback_button::M_callback_button(uint pin_number, M_bl* bl_inst, void (*cb_fn)(M_uart*)) : 
+    pin(pin_number), bl_instance(bl_inst), button_cb_fn(cb_fn) {
   instance = this;  // Set the static instance pointer
 
   gpio_init(pin);
@@ -22,6 +22,6 @@ void M_callback_button::trampoline_callback(uint gpio, uint32_t events) {
 
 void M_callback_button::gpio_callback(uint gpio, uint32_t events) {
   if (gpio == pin && (events & GPIO_IRQ_EDGE_FALL)) {
-    button_cb_fn(uart_instance);
+    button_cb_fn(bl_instance->uart_instance);
   }
 }
