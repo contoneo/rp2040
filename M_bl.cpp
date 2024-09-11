@@ -20,12 +20,17 @@ void M_bl::trampoline_callback(uint gpio, uint32_t events) {
 }
 
 void M_bl::gpio_callback(uint gpio, uint32_t events) {
-    if (gpio == connection_pin) {
-        bool pin_value = gpio_get(connection_pin);  // Read the current pin value
-        if (pin_value) {
-            printf("Pin went high (Rising edge)\n");
-        } else {
-            printf("Pin went low (Falling edge)\n");
-        }
-    }
+  if (gpio == connection_pin && (events & GPIO_IRQ_EDGE_FALL)) {
+    printf("BL -> 0\n");
+  } else if (gpio == connection_pin && (events & GPIO_IRQ_EDGE_RISE)) {
+    printf("BL -> 1\n");
+  } else if (gpio == 12 && (events & GPIO_IRQ_EDGE_FALL)) {
+    uart_instance->write("AT+HOSTEN0");
+  } else if (gpio == 13 && (events & GPIO_IRQ_EDGE_FALL)) {
+    uart_instance->write("AT+HOSTEN1");
+  } else if (gpio == 14 && (events & GPIO_IRQ_EDGE_FALL)) {
+    uart_instance->write("AT+SCAN1");
+  } else if (gpio == 15 && (events & GPIO_IRQ_EDGE_FALL)) {
+    uart_instance->write("AT+RST");
+  }
 }

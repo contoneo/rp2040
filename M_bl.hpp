@@ -1,4 +1,3 @@
-#include "pico/stdlib.h"
 #include "M_uart.hpp"
 
 #ifndef M_BL_HPP
