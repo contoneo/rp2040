@@ -9,7 +9,6 @@ public:
 
 private:
   const uint pin;
-  static void trampoline_callback(uint gpio, uint32_t events);
 };
 
 #endif
