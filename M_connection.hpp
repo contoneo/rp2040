@@ -10,25 +10,16 @@ public:
   bool buffer_process(char* buffer);
 
 private:
-  static M_connection* instance;
-  const char* commands[3];
-  char* addresses[8];
-  int address_idx;
-  int get_address_idx();
-  void free_addresses_memory();
-
-  int check_step;
-  typedef bool (*CheckBufferPtr)(char*);
-  CheckBufferPtr check_buffer_fcn_array[3];
-
-  static bool check_ok(char* buffer);
-  static bool get_addr_from_bff(char* buffer);
-  static bool check_scan_stop(char* buffer);
-
-  bool is_current_step_ok;
   const char* mac_to_connect;
+  const char* commands[2];
+  char* connet_cmd;
+  int check_step;
 
-  const char* concatenate(const char* str, int num);
+  bool check_ok(char* buffer);
+  bool get_connet_cmd(char* buffer);
+  bool check_scan_stop(char* buffer);
+
+  int counter;
 };
 
 #endif

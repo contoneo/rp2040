@@ -35,10 +35,10 @@ void M_bl::gpio_callback(uint gpio, uint32_t events) {
     }
   } else  if (gpio == 12 && (events & GPIO_IRQ_EDGE_FALL)) {
     conn->cmd = 5;
-    uart_instance->write("AT+HOSTEN0");
+    uart_instance->write("AT+CONNET0");
   } else  if (gpio == 13 && (events & GPIO_IRQ_EDGE_FALL)) {
     conn->cmd = 5;
-    uart_instance->write("AT+HOSTEN1");
+    uart_instance->write("AT+CONNET1");
   } else  if (gpio == 14 && (events & GPIO_IRQ_EDGE_FALL)) {
     conn->cmd = 5;
     uart_instance->write("AT+SCAN1");
