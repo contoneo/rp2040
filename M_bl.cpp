@@ -29,21 +29,21 @@ void M_bl::trampoline_callback(uint gpio, uint32_t events) {
 void M_bl::gpio_callback(uint gpio, uint32_t events) {
   if (gpio == connection_pin && (events & GPIO_IRQ_EDGE_FALL)) {
     //printf("\n|BL -> 0|");
-    const char * conn_cmd = conn->next_step();
+    const char * conn_cmd = conn->get_cmd();
     if (conn_cmd != NULL){
       uart_instance->write(conn_cmd);
     }
   } else  if (gpio == 12 && (events & GPIO_IRQ_EDGE_FALL)) {
+    conn->cmd = 5;
     uart_instance->write("AT+HOSTEN0");
-    conn->step = 5;
   } else  if (gpio == 13 && (events & GPIO_IRQ_EDGE_FALL)) {
+    conn->cmd = 5;
     uart_instance->write("AT+HOSTEN1");
-    conn->step = 5;
   } else  if (gpio == 14 && (events & GPIO_IRQ_EDGE_FALL)) {
+    conn->cmd = 5;
     uart_instance->write("AT+SCAN1");
-    conn->step = 5;
   } else  if (gpio == 15 && (events & GPIO_IRQ_EDGE_FALL)) {
+    conn->cmd = 0;
     uart_instance->write("AT+RST");
-    conn->step = 0;
   }
 }
