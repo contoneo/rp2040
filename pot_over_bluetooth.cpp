@@ -1,7 +1,7 @@
 #include "pico/stdlib.h"
 #include "M_callback_button.hpp"
 #include "M_uart.hpp"
-#include "M_bl.hpp"
+#include "M_connection.hpp"
 
 #define UART_ID uart1
 
@@ -13,8 +13,9 @@ int main()
   M_callback_button B(13);
   M_callback_button X(14);
   M_callback_button Y(15);
+
   M_uart bt_serial(uart1);
-  M_bl bluetooth_module(2, &bt_serial);
+  M_connection conn(2, &bt_serial);
 
   while (true) {
     sleep_ms(1000);

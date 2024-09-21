@@ -1,25 +1,31 @@
 #ifndef M_CONNECTION_HPP
 #define M_CONNECTION_HPP
 
+class M_uart;
+
 class M_connection {
 public:
-  M_connection();
-
-  int cmd;
-  const char* get_cmd();
-  bool buffer_process(char* buffer);
+  M_connection(uint, M_uart*);
+  bool start_connection();
 
 private:
+  M_uart* uart_serial;
+  const uint connection_pin;
+
+  static M_connection* instance;
+  static void trampoline_callback(uint gpio, uint32_t events);
+  void gpio_callback(uint gpio, uint32_t events);
+
   const char* mac_to_connect;
+  int check_step;
+  int cmd;
   const char* commands[2];
   char* connet_cmd;
-  int check_step;
 
+  bool buffer_process(char* buffer);
   bool check_ok(char* buffer);
   bool get_connet_cmd(char* buffer);
   bool check_scan_stop(char* buffer);
-
-  int counter;
 };
 
 #endif
