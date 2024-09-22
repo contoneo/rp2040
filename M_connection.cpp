@@ -1,7 +1,7 @@
 #include "hardware/gpio.h"
 #include <stdio.h>
 #include <cstring>
-#include <stdlib.h>
+
 #include "M_uart.hpp"
 #include "M_connection.hpp"
 
@@ -32,11 +32,14 @@ M_connection::M_connection(uint pin_number, M_uart* uart_inst) :
 }
 
 bool M_connection::start_connection(){
+  if (gpio_get(connection_pin)){
+    return true;
+  }
   cmd = 0;
   check_step = 0;
   delete[] connet_cmd;
   connet_cmd = nullptr;
-  
+
   uart_serial->write(commands[cmd]);
   return true;
 }
@@ -52,16 +55,16 @@ void M_connection::gpio_callback(uint gpio, uint32_t events) {
     //printf("\n|BL -> 0|");
     if (cmd == 0 || cmd == 1){
       uart_serial->write(commands[cmd]);
-    }
+    } 
   } else  if (gpio == 12 && (events & GPIO_IRQ_EDGE_FALL)) {
     cmd = 5;
-    uart_serial->write("AT+CONNET0");
+    uart_serial->write("AT+CONNET1");
   } else  if (gpio == 13 && (events & GPIO_IRQ_EDGE_FALL)) {
     cmd = 5;
-    uart_serial->write("AT+CONNET1");
+    uart_serial->write(connet_cmd);
   } else  if (gpio == 14 && (events & GPIO_IRQ_EDGE_FALL)) {
     cmd = 5;
-    uart_serial->write("AT+SCAN1");
+    uart_serial->write("AT+CONNET0");
   } else  if (gpio == 15 && (events & GPIO_IRQ_EDGE_FALL)) {
     start_connection();
   }
@@ -78,14 +81,14 @@ bool M_connection::buffer_process(char* buffer){
       }
       return true;
     }
-  } else {
+  } else if (cmd == 1){
     if (!check_scan_stop(buffer)){
       if (get_connet_cmd(buffer)){
         printf("connet_cmd: %s", connet_cmd);
         return true;
       }
-    } else {
-      printf("***");
+    } else if (connet_cmd != nullptr){
+      uart_serial->write(connet_cmd);
     }
   }
 
@@ -98,17 +101,18 @@ bool M_connection::check_ok(char* buffer){
 
 bool M_connection::get_connet_cmd(char* buffer){
   // buffer: "+DEV:1=F10234001AAC,-75,TX_2"
-  char id;
+  int id;
   char mac[13] = {0};
 
-  sscanf(buffer, "+DEV:%c", &id);
+  sscanf(buffer, "+DEV:%d", &id);
   char* equalPos = strchr(buffer, '=');
   strncpy(mac, equalPos + 1, 12);
 
   if (strcmp(mac, mac_to_connect) == 0) {
     connet_cmd = new char[11];
     strcpy(connet_cmd, "AT+CONNET");
-    connet_cmd[9] = id;
+    id--;
+    connet_cmd[9] = (char)(id + '0'); 
     connet_cmd[10] = '\0';
     return true;
   } else{
