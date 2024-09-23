@@ -1,8 +1,10 @@
+#include <stdio.h>
+
 #include "pico/stdlib.h"
 #include "hardware/adc.h"
 #include "M_potentiometer.hpp"
 
-M_potentiometer::M_potentiometer(int potPin) : potValue(0), set_pot(0), repetitions(0), req_repetitions(20) {
+M_potentiometer::M_potentiometer(int potPin) : potValue(0), set_pot(0), repetitions(0), req_repetitions(0) {
   adc_init();
   adc_gpio_init(potPin);
   adc_select_input(0);

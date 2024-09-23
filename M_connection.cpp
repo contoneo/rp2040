@@ -13,7 +13,7 @@ AT+RST<+OK>
 */
 
 M_connection::M_connection(uint pin_number, M_uart* uart_inst) : 
-  connection_pin(pin_number), uart_serial(uart_inst),
+  connection_pin(pin_number), uart_serial(uart_inst), connection_status(false),
   check_step(0), cmd(0), commands{ "AT+RST", "AT+SCAN1"}, mac_to_connect("F10234001AAC")
 {
   instance = this;
@@ -33,6 +33,7 @@ M_connection::M_connection(uint pin_number, M_uart* uart_inst) :
 
 bool M_connection::start_connection(){
   if (gpio_get(connection_pin)){
+    connection_status = true;
     return true;
   }
   cmd = 0;
@@ -40,8 +41,12 @@ bool M_connection::start_connection(){
   delete[] connet_cmd;
   connet_cmd = nullptr;
 
-  uart_serial->write(commands[cmd]);
-  return true;
+  uart_serial->write((char*)commands[cmd]);
+  return false;
+}
+
+bool M_connection::is_connected(){
+  return (gpio_get(connection_pin) && connection_status);
 }
 
 M_connection* M_connection::instance = nullptr;
@@ -70,7 +75,7 @@ void M_connection::gpio_callback(uint gpio, uint32_t events) {
   }
 }
 
-bool M_connection::buffer_process(char* buffer){
+void M_connection::buffer_process(char* buffer){
   printf("<%s>", buffer);
   if (check_step == 0){
     if (check_ok(buffer)){
@@ -79,20 +84,24 @@ bool M_connection::buffer_process(char* buffer){
       } else if (cmd == 1){
         check_step++;
       }
-      return true;
     }
   } else if (cmd == 1){
     if (!check_scan_stop(buffer)){
       if (get_connet_cmd(buffer)){
         printf("connet_cmd: %s", connet_cmd);
-        return true;
       }
     } else if (connet_cmd != nullptr){
       uart_serial->write(connet_cmd);
+      cmd++;
+    }
+  } else if (cmd == 2) {
+    if (check_ok(buffer)){
+      while (!gpio_get(connection_pin));
+      connection_status = true;
+    } else {
+      start_connection();
     }
   }
-
-  return false;
 }
 
 bool M_connection::check_ok(char* buffer){

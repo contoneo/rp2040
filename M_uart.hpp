@@ -6,7 +6,7 @@
 
 class M_uart {
 public:
-    typedef bool (M_connection::*FunctionPointer)(char*);
+    typedef void (M_connection::*FunctionPointer)(char*);
 
     M_uart(uart_inst_t *uart);
     // ~M_uart(); // Destructor
