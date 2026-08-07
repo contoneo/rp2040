@@ -8,7 +8,7 @@ class M_uart {
 public:
     typedef void (M_connection::*FunctionPointer)(char*);
 
-    M_uart(uart_inst_t *uart);
+    M_uart(uart_inst_t *uart, int tx, int rx);
     // ~M_uart(); // Destructor
     void write(const char*);
     void set_buffer_process(FunctionPointer fp, M_connection* instance);

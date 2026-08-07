@@ -7,6 +7,10 @@
 #include "M_potentiometer.hpp"
 
 #define UART_ID uart1
+#define UART_TX_PIN 20
+#define UART_RX_PIN 21
+#define BL_STATE_PIN 2
+#define PEER_MAC "F10234001AAC"
 
 int main()
 {
@@ -17,8 +21,8 @@ int main()
   M_callback_button X(14);
   M_callback_button Y(15);
 
-  M_uart bt_serial(uart1);
-  M_connection conn(2, &bt_serial);
+  M_uart bt_serial(UART_ID, UART_TX_PIN, UART_RX_PIN);
+  M_connection conn(BL_STATE_PIN, &bt_serial, PEER_MAC);
 
   M_potentiometer pot(26);
 
@@ -28,9 +32,7 @@ int main()
     } else {
       int a = pot.get_pot_value();
       if (a > 0){
-        char* send = new char[2];
-        send[0] = (char)(a + '0'); 
-        send[1] = '\0';
+        char send[2] = { static_cast<char>(a + '0'), '\0' };
         bt_serial.write(send);
       }
       sleep_ms(1000);

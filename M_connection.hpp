@@ -5,7 +5,7 @@ class M_uart;
 
 class M_connection {
 public:
-  M_connection(uint, M_uart*);
+  M_connection(uint, M_uart*, const char* mac);
   bool start_connection();
   bool is_connected();
 
@@ -22,7 +22,8 @@ private:
   int check_step;
   int cmd;
   const char* commands[2];
-  char* connet_cmd;
+  char connet_cmd[11];
+  bool connet_cmd_set;
 
   void buffer_process(char* buffer);
   bool check_ok(char* buffer);
