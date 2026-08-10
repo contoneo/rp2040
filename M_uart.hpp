@@ -1,32 +1,48 @@
-#include "hardware/uart.h"
-#include "M_connection.hpp"
-
 #ifndef M_UART_HPP
 #define M_UART_HPP
 
+#include "hardware/uart.h"
+
+// UART1 line reader.
+//
+// The RX interrupt is a pure producer: it drains the hardware FIFO into a
+// single-producer/single-consumer ring of completed lines and returns. All
+// parsing happens in main context via pop_line(), so nothing that blocks
+// (printf, sscanf, waiting on a pin) ever runs at interrupt priority.
 class M_uart {
 public:
-    typedef void (M_connection::*FunctionPointer)(char*);
+    static constexpr size_t LINE_MAX = 64;
 
     M_uart(uart_inst_t *uart, int tx, int rx);
-    // ~M_uart(); // Destructor
     void write(const char*);
-    void set_buffer_process(FunctionPointer fp, M_connection* instance);
-    
+
+    // Main context only. Copies the oldest queued line into out and returns
+    // true, or returns false when the queue is empty.
+    bool pop_line(char* out, size_t out_size);
+
+    // Lines discarded because the queue was full (diagnostic).
+    uint32_t dropped_lines() const { return dropped; }
+
 private:
+    static constexpr size_t QUEUE_LEN = 8;
+
     uart_inst_t *uart_id;
     const int tx_pin;
     const int rx_pin;
 
-    size_t buffer_size;
-    char *buffer;
+    char lines[QUEUE_LEN][LINE_MAX];
+    volatile uint8_t head;      // producer index, ISR only
+    volatile uint8_t tail;      // consumer index, main only
+    volatile uint32_t dropped;
+
+    char partial[LINE_MAX];     // line under construction, ISR only
+    size_t partial_index;
+
     static M_uart* instance;
     static void trampoline_callback();
     void m_uart_read_queue();
-
-    FunctionPointer funcPtr;
-    M_connection* connection_instance;
-    void call_buffer_process(char*);
+    void flush_partial();
+    void push_line();
 };
 
 #endif
