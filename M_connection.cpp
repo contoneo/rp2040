@@ -4,15 +4,14 @@
 
 #include "M_uart.hpp"
 #include "M_connection.hpp"
+#include "jdy08.hpp"
 
 M_connection::M_connection(uint pin_number, M_uart* uart_inst, const char* mac) :
   uart_serial(uart_inst), connection_pin(pin_number), mac_to_connect(mac),
-  commands{ "AT+RST", "AT+SCAN1"},
-  state(State::Idle), connet_cmd_set(false), edge_during_dwell(false),
+  state(State::Idle), peer_slot(-1), edge_during_dwell(false),
   state_fell(false)
 {
   instance = this;
-  connet_cmd[0] = '\0';
   // Dwell in Idle first so poll() can tell "already linked" (STATE steady high)
   // from "searching" (STATE blinking) before deciding to handshake.
   deadline = make_timeout_time_ms(IDLE_DWELL_MS);
@@ -36,7 +35,7 @@ void M_connection::gpio_callback(uint gpio, uint32_t events) {
 }
 
 void M_connection::start_connection() {
-  connet_cmd_set = false;
+  peer_slot = -1;
   edge_during_dwell = false;
   state = State::Idle;
   deadline = make_timeout_time_ms(IDLE_DWELL_MS);
@@ -85,7 +84,7 @@ void M_connection::poll() {
           printf("\n|already linked|");
           state = State::Connected;
         } else {
-          send_and_arm(commands[0], State::ResetSent, RESET_TIMEOUT_MS);
+          send_and_arm(jdy08::RESET, State::ResetSent, RESET_TIMEOUT_MS);
         }
       }
       break;
@@ -95,7 +94,7 @@ void M_connection::poll() {
       // again — that is the reliable cue. The timer is only a fallback so a
       // module that never pulses still makes progress.
       if (edge_this_poll || time_reached(deadline)) {
-        send_and_arm(commands[1], State::ScanSent, SCAN_OK_TIMEOUT_MS);
+        send_and_arm(jdy08::SCAN, State::ScanSent, SCAN_OK_TIMEOUT_MS);
       }
       break;
 
@@ -117,34 +116,39 @@ void M_connection::on_line(const char* line) {
       // Anything other than +OK (e.g. +ERR) is ignored; the timeout retries.
       // The module acknowledges AT+RST and *then* reboots, discarding anything
       // sent during that window — so don't scan yet, wait for it to come back.
-      if (check_ok(line)) {
+      if (jdy08::is_ok(line)) {
         state = State::ResetWait;
         deadline = make_timeout_time_ms(RESET_SETTLE_MS);
       }
       break;
 
     case State::ScanSent:
-      if (check_ok(line)) {
-        connet_cmd_set = false;
+      if (jdy08::is_ok(line)) {
+        peer_slot = -1;                 // slots are only valid within one scan
         state = State::Scanning;
         deadline = make_timeout_time_ms(SCAN_RESULTS_TIMEOUT_MS);
       }
       break;
 
     case State::Scanning:
-      if (!check_scan_stop(line)) {
-        if (get_connet_cmd(line)) {
-          printf("\nconnet_cmd: %s", connet_cmd);
+      if (!jdy08::is_scan_stop(line)) {
+        int index;
+        char mac[jdy08::MAC_LEN + 1];
+        if (jdy08::parse_dev(line, index, mac) && strcmp(mac, mac_to_connect) == 0) {
+          peer_slot = (int8_t)(index - 1);
+          printf("\npeer at slot %d", peer_slot);
         }
-      } else if (connet_cmd_set) {
-        send_and_arm(connet_cmd, State::ConnectSent, CONNECT_TIMEOUT_MS);
+      } else if (peer_slot >= 0) {
+        char cmd[jdy08::CONNECT_CMD_SIZE];
+        jdy08::make_connect_cmd(peer_slot, cmd);
+        send_and_arm(cmd, State::ConnectSent, CONNECT_TIMEOUT_MS);
       } else {
-        send_and_arm(commands[1], State::ScanSent, SCAN_OK_TIMEOUT_MS);  // peer absent, scan again
+        send_and_arm(jdy08::SCAN, State::ScanSent, SCAN_OK_TIMEOUT_MS);  // peer absent, scan again
       }
       break;
 
     case State::ConnectSent:
-      if (check_ok(line)) {
+      if (jdy08::is_ok(line)) {
         printf("\n|connected|");
         state = State::Connected;
       }
@@ -153,34 +157,4 @@ void M_connection::on_line(const char* line) {
     default:
       break;
   }
-}
-
-bool M_connection::check_ok(const char* line){
-  return (strcmp(line, "+OK") == 0);
-}
-
-bool M_connection::check_scan_stop(const char* line){
-  return (strcmp(line, "+SCAN:STOP") == 0);
-}
-
-bool M_connection::get_connet_cmd(const char* line){
-  // line: "+DEV:1=F10234001AAC,-75,TX_2"
-  int id;
-  char mac[13] = {0};
-
-  if (strncmp(line, "+DEV:", 5) != 0) { return false; }
-  if (sscanf(line, "+DEV:%d", &id) != 1) { return false; }
-  if (id < 1 || id > 10) { return false; }   // AT+CONNETn takes a single digit
-
-  const char* equalPos = strchr(line, '=');
-  if (equalPos == nullptr || strlen(equalPos + 1) < 12) { return false; }
-  strncpy(mac, equalPos + 1, 12);
-
-  if (strcmp(mac, mac_to_connect) != 0) { return false; }
-
-  strcpy(connet_cmd, "AT+CONNET");
-  connet_cmd[9] = (char)((id - 1) + '0');
-  connet_cmd[10] = '\0';
-  connet_cmd_set = true;
-  return true;
 }

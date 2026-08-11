@@ -1,12 +1,16 @@
 #ifndef M_CONNECTION_HPP
 #define M_CONNECTION_HPP
 
+#include <cstdint>
+
 #include "pico/types.h"
 #include "pico/time.h"
 
 class M_uart;
 
-// Drives the JDY-08 pairing handshake.
+// Sequences the JDY-08 pairing handshake: what to send, in what order, and how
+// long to wait. The wire format itself — command strings, reply matching,
+// +DEV: parsing — lives in jdy08.hpp.
 //
 // poll() must be called regularly from the main loop; it is where every line
 // is parsed and every AT command is sent. The GPIO interrupt only records
@@ -43,12 +47,10 @@ private:
   M_uart* uart_serial;
   const uint connection_pin;
   const char* mac_to_connect;
-  const char* commands[2];
 
   State state;
   absolute_time_t deadline;
-  char connet_cmd[11];
-  bool connet_cmd_set;
+  int8_t peer_slot;          // AT+CONNET slot of the peer in the *current* scan; -1 = not seen
   bool edge_during_dwell;    // STATE pulsed while Idle => still searching, not linked
 
   // STATE pin pulsed low: set by the ISR, latched and cleared by poll(). What it
@@ -62,9 +64,6 @@ private:
 
   void send_and_arm(const char* cmd, State next, uint32_t timeout_ms);
   void on_line(const char* line);
-  bool check_ok(const char* line);
-  bool check_scan_stop(const char* line);
-  bool get_connet_cmd(const char* line);
 };
 
 #endif

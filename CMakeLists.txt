@@ -37,7 +37,7 @@ pico_sdk_init()
 # Add executable. Default name is the project name, version 0.1
 
 add_executable(
-  pot_over_bluetooth pot_over_bluetooth.cpp M_uart.cpp M_connection.cpp M_potentiometer.cpp
+  pot_over_bluetooth pot_over_bluetooth.cpp M_uart.cpp M_connection.cpp M_potentiometer.cpp jdy08.cpp
 )
 
 pico_set_program_name(pot_over_bluetooth "pot_over_bluetooth")
