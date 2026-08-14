@@ -7,11 +7,12 @@ public:
   // ~M_potentiometer(); // Destructor
 
   int get_pot_value();
+
+  // Re-prime, so the next sample is reported even if the level did not change.
+  void force_resend() { set_pot = 0; }
+
 private:
-  int potValue;
-  uint8_t set_pot;
-  int repetitions;
-  const int req_repetitions;
+  int set_pot;  // last reported level, 1-9; 0 means "no sample yet"
 };
 
 #endif

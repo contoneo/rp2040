@@ -48,7 +48,10 @@ self-recovering; see the state machine notes below.
 
 Pin assignments and the peer MAC are centralized as `#define`s at the top of
 [pot_over_bluetooth.cpp](pot_over_bluetooth.cpp) (`UART_TX_PIN`, `UART_RX_PIN`, `BL_STATE_PIN`,
-`PEER_MAC`) and passed into `M_uart`/`M_connection` as constructor params. Current wiring:
+`POT_PIN`, `PEER_MAC`) and passed into `M_uart`/`M_connection`/`M_potentiometer` as constructor
+params. `M_potentiometer` derives the ADC channel from its pin (`potPin - 26`), so `POT_PIN` must be
+one of GP26–29 — it used to hardcode channel 0 and would silently sample GP26 whatever it was given.
+Current wiring:
 
 | GPIO | Role |
 |------|------|
@@ -169,10 +172,41 @@ progresses), and a falling edge while `Connected` demotes to a fresh handshake.
 
 [pot_over_bluetooth.cpp](pot_over_bluetooth.cpp) constructs everything on the stack in `main`
 (construction order matters: `M_uart` before `M_connection`), then ticks every `POLL_MS` (10 ms),
-calling `conn.poll()` each time and doing potentiometer work on a separate `SAMPLE_MS` (1000 ms)
-cadence. `M_potentiometer::get_pot_value` maps the 12-bit ADC to 1–9 and returns `0` as a sentinel
-for "unchanged" (with a `req_repetitions` debounce counter, currently 0), so the payload on the wire
+calling `conn.poll()` each time and doing potentiometer work on a separate `SAMPLE_MS` (50 ms)
+cadence, re-armed with `delayed_by_ms(next_tick, ...)` so the leftover of the `POLL_MS` sleep does
+not stretch every period. Sampling runs regardless of the link — only the `bt_serial.write()` is
+gated on `is_connected()` — so the ADC can be observed while the handshake is down; `force_resend()`
+on the rising edge of the link re-primes `set_pot` so the current level is retransmitted rather than
+waiting for the next change. `M_potentiometer::get_pot_value` maps the ADC reading to 1–9 and returns `0` as a sentinel for "unchanged", so the payload on the wire
 is a single ASCII digit `'1'`–`'9'`.
+
+**The buckets do not span the converter's full 0..4095.** The outer `DEAD_ZONE` (500) counts at each
+end saturate to levels 1 and 9, leaving `USABLE_SPAN` (3096) counts from 500 to 3595 divided into
+`STEP` (344) buckets. A potentiometer rarely delivers the full range — end resistance, wiring and
+mechanical travel all eat into it, by an amount that varies between pots and drifts over time — and
+mapping the whole range makes 1 and 9 the first casualties. `HYST` makes that worse at exactly the
+wrong end: reaching a bucket means pushing `HYST` counts *into* it, so the outermost buckets are the
+hardest to enter. A real trace with a 475..3671 span reached neither 1 nor 9, for two different
+reasons: `level_of(3671)` already returned 9 but the step up demanded 3753, while 475 sat above
+bucket 1's ceiling so `candidate` never became 1 at all. The trade is ~24% of knob travel — 1 and 9
+arrive slightly before the mechanical stops, which for a 9-position control is usually preferable.
+
+`level_of()` clamps into the usable window before bucketing; `edge_below(l)` returns the first raw
+count of level `l` and is the single source of truth for both hysteresis comparisons. A
+`static_assert(STEP * LEVELS == USABLE_SPAN)` keeps the two agreeing — the previous full-range
+mapping had `STEP * 9 == 4095 != 4096`, so the boundaries drifted apart towards the top.
+
+Level changes are held off by **hysteresis**, not by a repeat counter: a new level is only accepted
+once the reading is `HYST` (86, a quarter bucket) clear of the boundary it just crossed. Since a
+bucket is 344 counts and observed ADC noise is ±10–25, a steady wiper can only flicker right at an
+edge, and the deadband removes that without costing a sample of latency. Note that hysteresis
+rejects *noise* (zero-mean, bounded) but not *drift*: a monotonic creep crosses any fixed threshold
+eventually, which is what a failing wiper contact produces. Each call averages `OVERSAMPLE` (16)
+conversions, ~32 µs — that is a 32 µs window, so it smooths noise but is useless against contact
+glitches lasting milliseconds. Because only *changes* are transmitted, the sampling rate is not the send rate:
+raising it costs CPU but adds no steady-state link traffic, and a fast sweep skips intermediate
+levels rather than emitting each one. `set_pot == 0` doubles as "no sample yet" so the first reading is always
+reported.
 
 ## Known rough edges
 
