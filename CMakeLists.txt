@@ -43,9 +43,17 @@ add_executable(
 pico_set_program_name(pot_over_bluetooth "pot_over_bluetooth")
 pico_set_program_version(pot_over_bluetooth "0.1")
 
-# Modify the below lines to enable/disable output over UART/USB
-pico_enable_stdio_uart(pot_over_bluetooth 1)
-pico_enable_stdio_usb(pot_over_bluetooth 0)
+# Modify the below lines to enable/disable output over UART/USB.
+# The Seeed XIAO RP2040 only exposes one full-duplex UART pin pair (GPIO0/1),
+# and that pair is claimed by the JDY-08 link on that board, so it gets no
+# stdio backend at all.
+if(PICO_BOARD STREQUAL "seeed_xiao_rp2040")
+  pico_enable_stdio_uart(pot_over_bluetooth 0)
+  pico_enable_stdio_usb(pot_over_bluetooth 0)
+else()
+  pico_enable_stdio_uart(pot_over_bluetooth 1)
+  pico_enable_stdio_usb(pot_over_bluetooth 0)
+endif()
 
 # Add the standard library to the build
 target_link_libraries(pot_over_bluetooth

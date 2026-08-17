@@ -32,10 +32,26 @@ PICO_SDK_PATH=~/.pico-sdk/sdk/2.3.0 PICO_TOOLCHAIN_PATH=~/.pico-sdk/toolchain/15
 New `.cpp` files must be added to the `add_executable(...)` list in `CMakeLists.txt` — there is no
 glob, and adding one needs the reconfigure command above, not just a rebuild.
 
+### Seeed XIAO RP2040 build
+
+`PICO_BOARD` is a normal CMake cache var (`CMakeLists.txt`), so the XIAO target lives in its own
+build directory rather than replacing `build/`:
+
+```sh
+PICO_SDK_PATH=~/.pico-sdk/sdk/2.3.0 PICO_TOOLCHAIN_PATH=~/.pico-sdk/toolchain/15_2_Rel1 \
+  ~/.pico-sdk/cmake/v4.3.4/bin/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DPICO_BOARD=seeed_xiao_rp2040 -S . -B build-xiao
+~/.pico-sdk/ninja/v1.13.2/ninja -C build-xiao
+```
+
+Flashing is manual, not `picotool load`: hold the XIAO's BOOT button while plugging in USB-C so it
+mounts as an `RPI-RP2` drive, then copy `build-xiao/pot_over_bluetooth.uf2` onto it. See the hardware
+map below for why this board needs different UART pins and carries no debug output.
+
 | Source | Role |
 |--------|------|
 | [pot_over_bluetooth.cpp](pot_over_bluetooth.cpp) | `main`: pin/MAC `#define`s, object construction, the 10 ms tick |
-| [M_uart.cpp](M_uart.cpp) | UART1 RX ISR → line ring buffer; `write()` |
+| [M_uart.cpp](M_uart.cpp) | UART RX ISR → line ring buffer; `write()` |
 | [M_connection.cpp](M_connection.cpp) | handshake sequencing, STATE-pin ownership |
 | [jdy08.cpp](jdy08.cpp) | JDY-08 wire format: command strings, reply predicates, `+DEV:` parsing |
 | [M_potentiometer.cpp](M_potentiometer.cpp) | ADC0 sampling, 1–9 mapping |
@@ -69,6 +85,27 @@ object.
 **Debug output and BLE traffic are on different UARTs** — `printf` lands on UART0 (GP0/GP1), the
 module is on UART1. A USB serial console will show nothing.
 
+### Seeed XIAO RP2040 wiring (`SEEED_XIAO_RP2040`)
+
+The XIAO only breaks out 11 GPIOs on its castellated pads (D0–D10 = GPIO 26, 27, 28, 29, 6, 7, 0, 1,
+2, 4, 3) — GP20/21 don't exist on this board. Worse, RP2040's UART-to-GPIO mux is fixed in silicon:
+UART1 TX/RX only ever pair up on GPIO(4,5)/(8,9)/(20,21)/(24,25), and of those only the TX half (GP4)
+is exposed on the XIAO. UART0's pair (GP0/1) is the *only* full-duplex hardware UART this board can
+offer, so `pot_over_bluetooth.cpp`'s `#if defined(SEEED_XIAO_RP2040)` block moves the JDY-08 link onto
+`uart0`/GP0(D6)/GP1(D7) instead of the Pico's `uart1`/GP20/GP21. `BL_STATE_PIN` (GP2/D8) and `POT_PIN`
+(GP26/D0) are unchanged — both are exposed as-is.
+
+Since UART0 is now claimed by the BLE link and the XIAO has no spare UART pins for a debug console,
+this build carries **no debug output at all**: `pico_enable_stdio_uart`/`pico_enable_stdio_usb` are
+both off in `CMakeLists.txt` for `PICO_BOARD=seeed_xiao_rp2040`, and the `printf` call sites in
+`pot_over_bluetooth.cpp` and `M_uart::write()` are compiled out under the same macro. Bring-up on this
+board means observing behavior directly (the paired slave's link state, the potentiometer value
+arriving), not reading a trace.
+
+`M_uart`'s constructor already took `uart_inst_t*` generically, but its ISR setup used to hardcode
+`UART1_IRQ` — fixed to pick `UART0_IRQ`/`UART1_IRQ` from the `uart_inst_t*` it's given, so the class
+now actually supports either peripheral as its own signature always implied.
+
 ## Architecture
 
 ### ISR trampoline / singleton pattern
@@ -84,9 +121,11 @@ second construction silently steals the singleton.
 handlers do the minimum and return; everything else happens in `M_connection::poll()`, called from
 the main loop. Keep it that way — `printf` from an ISR can stall it for a full second (the SDK's
 `print_mutex` is taken with a 1000 ms `PICO_STDIO_DEADLOCK_TIMEOUT_MS`, which main cannot release
-while preempted), and UART1's 32-byte RX FIFO overruns after ~2.8 ms at 115200.
+while preempted), and the UART's 32-byte RX FIFO overruns after ~2.8 ms at 115200 (true of either
+peripheral — see the XIAO wiring note above for why the JDY-08 link moves from `uart1` to `uart0`
+on that board).
 
-- **UART1 RX** (`M_uart::m_uart_read_queue`) drains the FIFO into a lock-free SPSC ring of completed
+- **UART RX** (`M_uart::m_uart_read_queue`) drains the FIFO into a lock-free SPSC ring of completed
   lines (`lines[8][64]`, `head` written only by the ISR, `tail` only by main, `__dmb()` between
   payload and index) and returns. A run of more than `LINE_MAX - 1` bytes without a `\n` is flushed
   as its own chunk rather than truncated, so unterminated peer data (transparent mode) still gets

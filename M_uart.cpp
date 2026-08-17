@@ -20,8 +20,9 @@ M_uart::M_uart(uart_inst_t *uarti, int tx, int rx) :
   gpio_set_function(rx_pin, GPIO_FUNC_UART);
 
   // Enable the UART interrupt last: everything the ISR touches is already initialised.
-  irq_set_exclusive_handler(UART1_IRQ, trampoline_callback);
-  irq_set_enabled(UART1_IRQ, true);
+  const uint irq_num = (uart_id == uart0) ? UART0_IRQ : UART1_IRQ;
+  irq_set_exclusive_handler(irq_num, trampoline_callback);
+  irq_set_enabled(irq_num, true);
   uart_set_irq_enables(uart_id, true, false);  // Enable RX interrupt, disable TX interrupt
 }
 
@@ -80,6 +81,8 @@ bool M_uart::pop_line(char* out, size_t out_size) {
 }
 
 void M_uart::write(const char* val){
+#ifndef SEEED_XIAO_RP2040
   printf("\n%s", val);
+#endif
   uart_puts(uart_id, val);
 }

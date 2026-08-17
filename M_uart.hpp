@@ -3,7 +3,8 @@
 
 #include "hardware/uart.h"
 
-// UART1 line reader.
+// UART line reader. Takes uart0 or uart1 (whichever the caller wires up) and
+// picks the matching IRQ line itself.
 //
 // The RX interrupt is a pure producer: it drains the hardware FIFO into a
 // single-producer/single-consumer ring of completed lines and returns. All
